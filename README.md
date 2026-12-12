@@ -75,6 +75,14 @@ Sem YAML.
    - Senha
    - Pasta (INBOX por padrão)
    - Remetente (EDP por padrão)
+   - Assunto (filtro opcional — recomendado quando os e‑mails chegam por encaminhamento)
+
+> 📖 **As faturas chegam por um serviço de encaminhamento?** Veja o guia
+> [IMAP_SETUP.md](IMAP_SETUP.md): caixa dedicada, senha de app do Gmail e
+> filtro por assunto. Os dois valores que mais importam na configuração são
+> **Remetente** e **Assunto**: o Remetente restringe a busca ao e‑mail da
+> distribuidora/encaminhador, e o Assunto descarta todo o resto que a mesma
+> caixa recebe.
 
 A integração então:
 
@@ -149,7 +157,9 @@ Atributos incluem:
 # 🧠 Como funciona internamente
 
 - Conexão IMAP via SSL  
-- Busca por remetente + últimos 90 dias  
+- Busca por remetente + assunto (opcional) + últimos 90 dias  
+- Parsing com `defusedxml` (proteção contra XXE)  
+- Validação do valor total antes de aceitar a fatura  
 - Extração de anexos XML  
 - Parser completo da NF3e  
 - Normalização da Unidade Consumidora  
