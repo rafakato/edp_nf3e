@@ -1,4 +1,8 @@
+import hashlib
+import json
 import logging
+import os
+import re
 import time
 import defusedxml.ElementTree as ET
 
@@ -6,9 +10,12 @@ from datetime import datetime, timedelta
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DEFAULT_FOLDER, DOMAIN
-from .util import connect_imap, search_recent_emails, extract_xml_from_email
+from .util import connect_imap, search_recent_emails, extract_email_payloads
 
 _LOGGER = logging.getLogger(__name__)
+
+# Namespace da NF3e (repetido em vários pontos do parser e do backfill).
+_NF3E_NS = {"n": "http://www.portalfiscal.inf.br/nf3e"}
 
 
 class EdpNf3eCoordinator(DataUpdateCoordinator):
@@ -47,6 +54,11 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
             "duration_s": None,
         }
 
+        # Índice das faturas arquivadas em disco (edp_nf3e/<uc>/_index.json):
+        # {"count": N, "consumo_kwh": X, "injetada_kwh": Y} por UC. Alimenta os
+        # sensores derivados (Faturas Sincronizadas + acumulados de energia).
+        self.invoice_index = {}
+
     # ---------------------------------------------------------
     # Atualização principal
     # ---------------------------------------------------------
@@ -69,6 +81,16 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
             self.remetente or "(sem filtro)",
             self.assunto or "(sem filtro)",
         )
+
+        # Carrega o índice local ANTES da conexão: se o IMAP falhar, os
+        # sensores derivados ainda mostram o histórico já arquivado.
+        try:
+            self.invoice_index = await self.hass.async_add_executor_job(
+                self._load_invoice_indexes
+            )
+        except Exception as e:
+            _LOGGER.error("Erro ao carregar índice de faturas locais: %s", e)
+            self.invoice_index = {}
 
         try:
             mail = await self.hass.async_add_executor_job(
@@ -133,8 +155,8 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
     # ---------------------------------------------------------
     async def _async_process_uc(self, mail, email_ids, uc):
         for email_id in reversed(email_ids):
-            xml_text = await self.hass.async_add_executor_job(
-                extract_xml_from_email, mail, email_id
+            xml_text, pdf_bytes_list = await self.hass.async_add_executor_job(
+                extract_email_payloads, mail, email_id
             )
 
             if not xml_text:
@@ -142,7 +164,7 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
 
             try:
                 root = ET.fromstring(xml_text)
-                ns = {"n": "http://www.portalfiscal.inf.br/nf3e"}
+                ns = _NF3E_NS
 
                 id_acesso = root.find(".//n:idAcesso", ns)
                 if id_acesso is None or id_acesso.text.strip() != uc:
@@ -165,12 +187,162 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                     )
                     continue
 
+                # Arquivo local: grava XML (+ primeiro PDF, se houver) uma vez
+                # por fatura e atualiza o índice cumulativo. A fatura é
+                # identificada pela data de leitura (idAcesso == UC, então não
+                # serve como nome único); arquivo já existente → não conta de
+                # novo.
+                stem = self._invoice_stem(dados.get("ultima_leitura"), xml_text)
+                archived = await self.hass.async_add_executor_job(
+                    self._archive_invoice, uc, stem, xml_text, pdf_bytes_list
+                )
+
+                if archived:
+                    index = self.invoice_index.setdefault(
+                        uc, {"count": 0, "consumo_kwh": 0.0, "injetada_kwh": 0.0}
+                    )
+                    index["count"] += 1
+                    index["consumo_kwh"] = round(
+                        index["consumo_kwh"] + (dados.get("energia_consumida") or 0), 2
+                    )
+                    index["injetada_kwh"] = round(
+                        index["injetada_kwh"] + (dados.get("energia_injetada") or 0), 2
+                    )
+                    await self.hass.async_add_executor_job(
+                        self._write_index, uc, index
+                    )
+                    _LOGGER.info(
+                        "UC %s: fatura arquivada (%s.xml) — total arquivado: %d",
+                        uc,
+                        stem,
+                        index["count"],
+                    )
+
                 return dados
 
             except Exception as e:
                 _LOGGER.error("Erro ao processar XML: %s", e)
 
         return None
+
+    # ---------------------------------------------------------
+    # Arquivo local das faturas (edp_nf3e/<uc>/)
+    # ---------------------------------------------------------
+    def _invoice_stem(self, leitura_raw, xml_text):
+        """Nome base do arquivo da fatura: data de leitura normalizada.
+
+        Fallback para hash curto do XML quando a data não é reconhecível —
+        garante nome único mesmo sem data legível.
+        """
+        raw = (leitura_raw or "").strip()
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(raw, fmt).strftime("%Y-%m-%d")
+            except ValueError:
+                pass
+
+        digits = re.sub(r"\D", "", raw)[:8]
+        if len(digits) == 8:
+            return f"{digits[:4]}-{digits[4:6]}-{digits[6:]}"
+
+        return hashlib.sha256(xml_text.encode("utf-8", errors="ignore")).hexdigest()[:12]
+
+    def _archive_invoice(self, uc, stem, xml_text, pdf_bytes_list):
+        """Grava <stem>.xml e o primeiro PDF. Retorna True se o XML era novo."""
+        base = self.hass.config.path("edp_nf3e", uc)
+        os.makedirs(base, exist_ok=True)
+
+        xml_path = os.path.join(base, f"{stem}.xml")
+        if os.path.exists(xml_path):
+            _LOGGER.debug("Fatura já arquivada para a UC %s: %s", uc, stem)
+            return False
+
+        with open(xml_path, "w", encoding="utf-8") as fh:
+            fh.write(xml_text)
+
+        if pdf_bytes_list:
+            pdf_path = os.path.join(base, f"{stem}.pdf")
+            with open(pdf_path, "wb") as fh:
+                fh.write(pdf_bytes_list[0])
+            if len(pdf_bytes_list) > 1:
+                _LOGGER.info(
+                    "UC %s: %d PDF(s) no e-mail; arquivando apenas o primeiro.",
+                    uc,
+                    len(pdf_bytes_list),
+                )
+
+        return True
+
+    def _write_index(self, uc, index):
+        """Persiste o índice cumulativo da UC em _index.json."""
+        path = os.path.join(self.hass.config.path("edp_nf3e", uc), "_index.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(index, fh)
+
+    def _load_invoice_indexes(self):
+        """Carrega o índice de todas as UCs; faz backfill varrendo os XMLs.
+
+        Backfill acontece quando _index.json não existe ou está corrompido —
+        é também o caminho de reset manual (apagar o arquivo e sincronizar).
+        """
+        indexes = {}
+        base = self.hass.config.path("edp_nf3e")
+
+        for uc in self.ucs:
+            uc_dir = os.path.join(base, uc)
+            index = None
+
+            idx_path = os.path.join(uc_dir, "_index.json")
+            if os.path.exists(idx_path):
+                try:
+                    with open(idx_path, encoding="utf-8") as fh:
+                        loaded = json.load(fh)
+                    if isinstance(loaded, dict) and "count" in loaded:
+                        index = {
+                            "count": int(loaded.get("count", 0)),
+                            "consumo_kwh": float(loaded.get("consumo_kwh", 0.0)),
+                            "injetada_kwh": float(loaded.get("injetada_kwh", 0.0)),
+                        }
+                except Exception as e:
+                    _LOGGER.warning(
+                        "_index.json ilegível para a UC %s (%s); refazendo backfill.",
+                        uc,
+                        e,
+                    )
+
+            if index is None and os.path.isdir(uc_dir):
+                count = 0
+                consumo = 0.0
+                injetada = 0.0
+                for fn in sorted(os.listdir(uc_dir)):
+                    if not fn.endswith(".xml"):
+                        continue
+                    try:
+                        root = ET.parse(os.path.join(uc_dir, fn)).getroot()
+                        dados = self._parse_nf3e(root, _NF3E_NS)
+                        if dados is None:
+                            continue
+                        count += 1
+                        consumo += float(dados.get("energia_consumida") or 0)
+                        injetada += float(dados.get("energia_injetada") or 0)
+                    except Exception as e:
+                        _LOGGER.warning(
+                            "Falha ao reler %s no backfill da UC %s: %s", fn, uc, e
+                        )
+
+                index = {
+                    "count": count,
+                    "consumo_kwh": round(consumo, 2),
+                    "injetada_kwh": round(injetada, 2),
+                }
+                _LOGGER.info(
+                    "Backfill do índice da UC %s: %d fatura(s) arquivadas.", uc, count
+                )
+
+            if index is not None:
+                indexes[uc] = index
+
+        return indexes
 
     # ---------------------------------------------------------
     # Parser completo da NF3e

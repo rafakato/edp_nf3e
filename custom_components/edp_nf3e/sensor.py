@@ -1,8 +1,9 @@
 import logging
+
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, SENSOR_TYPES
+from .const import DOMAIN, SENSOR_TYPES, STORED_INVOICE_SENSORS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,8 +19,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
     ucs = {**entry.data, **entry.options}.get("ucs") or entry.data["ucs"]
 
     for uc in ucs:
-        for key, (name, unit) in SENSOR_TYPES.items():
-            entities.append(EdpNf3eSensor(coordinator, uc, key, name, unit))
+        for key, (name, unit, device_class, state_class) in SENSOR_TYPES.items():
+            entities.append(
+                EdpNf3eSensor(coordinator, uc, key, name, unit, device_class, state_class)
+            )
 
     async_add_entities(entities)
 
@@ -27,13 +30,15 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class EdpNf3eSensor(CoordinatorEntity, SensorEntity):
     """Sensor individual da NF3e."""
 
-    def __init__(self, coordinator, uc, key, name, unit):
+    def __init__(self, coordinator, uc, key, name, unit, device_class=None, state_class=None):
         super().__init__(coordinator)
         self.uc = uc
         self.key = key
         self._attr_name = f"EDP NF3e {uc} {name}"
         self._attr_unique_id = f"edp_nf3e_{uc}_{key}"
         self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        self._attr_state_class = state_class
 
     @property
     def device_info(self):
@@ -46,6 +51,15 @@ class EdpNf3eSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self):
+        # Sensores derivados do arquivo local (índice por UC): o valor vem de
+        # coordinator.invoice_index, não da última sincronização — persistem
+        # entre reinícios e sobrevivem a falhas de IMAP.
+        if self.key in STORED_INVOICE_SENSORS:
+            index = (self.coordinator.invoice_index or {}).get(self.uc)
+            if not index:
+                return None
+            return index.get(STORED_INVOICE_SENSORS[self.key])
+
         data = self.coordinator.data.get(self.uc)
 
         if not data:

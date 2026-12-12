@@ -306,6 +306,33 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
         # de data em vez do que o usuário salvou (bug "sempre restaura").
         self._merged = {**entry.data, **entry.options}
 
+    async def _async_folder_options(self):
+        """Opções do dropdown de pasta: lista IMAP ao vivo ∪ pasta atual.
+
+        A pasta atual é sempre incluída (mesmo se sumiu do servidor), para o
+        default do select ser válido. Falha no IMAP → só a pasta atual.
+        """
+        current = self._merged.get(CONF_FOLDER) or DEFAULT_FOLDER
+        folders = []
+
+        try:
+            mail = await self.hass.async_add_executor_job(
+                connect_imap,
+                self.entry.data["imap_server"],
+                self.entry.data["email"],
+                self.entry.data["password"],
+                DEFAULT_FOLDER,
+            )
+            folders = await self.hass.async_add_executor_job(list_imap_folders, mail)
+            mail.logout()
+        except Exception as e:
+            _LOGGER.warning("Não foi possível listar pastas no fluxo de opções: %s", e)
+
+        if current not in folders:
+            folders.append(current)
+
+        return sorted(set(folders))
+
     async def async_step_init(self, user_input=None) -> FlowResult:
         errors = {}
 
@@ -324,7 +351,12 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
             if not ucs:
                 errors["base"] = "no_uc_selected"
             else:
-                folder = (user_input.get(CONF_FOLDER) or "").strip() or DEFAULT_FOLDER
+                # Entrada manual (custom) tem prioridade sobre o dropdown;
+                # ambos vazios → DEFAULT_FOLDER.
+                custom = (user_input.get(CONF_FOLDER) or "").strip()
+                selected = user_input.get(CONF_FOLDER_SELECT) or ""
+                folder = custom or selected or DEFAULT_FOLDER
+
                 remetente = (user_input.get(CONF_REMETENTE) or "").strip()
                 assunto = (user_input.get(CONF_ASSUNTO) or "").strip() or ""
 
@@ -338,9 +370,15 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
                     },
                 )
 
+        current = self._merged.get(CONF_FOLDER) or DEFAULT_FOLDER
+        folder_options = await self._async_folder_options()
+
         schema = vol.Schema(
             {
-                vol.Optional(CONF_FOLDER, default=self._merged.get(CONF_FOLDER)): str,
+                vol.Optional(
+                    CONF_FOLDER_SELECT, default=current if current in folder_options else None
+                ): cv.select(folder_options),
+                vol.Optional(CONF_FOLDER, default=""): str,
                 vol.Optional(CONF_REMETENTE, default=self._merged.get(CONF_REMETENTE)): str,
                 vol.Optional(CONF_ASSUNTO, default=self._merged.get(CONF_ASSUNTO, "")): str,
                 vol.Optional(CONF_UCS, default=self._merged.get(CONF_UCS)): cv.multi_select(

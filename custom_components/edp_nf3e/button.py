@@ -29,6 +29,17 @@ class EdpNf3eScanButton(CoordinatorEntity, ButtonEntity):
         super().__init__(coordinator)
         self._attr_unique_id = f"edp_nf3e_{coordinator.entry.entry_id}_scan"
 
+    @property
+    def device_info(self):
+        # Dispositivo próprio: sem isto o botão fica órfão e não aparece em
+        # nenhum cartão de dispositivo na UI (só no painel "Entidades").
+        return {
+            "identifiers": {(DOMAIN, f"edp_nf3e_scan_{self.coordinator.entry.entry_id}")},
+            "name": "EDP NF3e Scan",
+            "manufacturer": "EDP",
+            "model": "NF3e",
+        }
+
     async def async_press(self) -> None:
         _LOGGER.info("Botão de scan acionado — solicitando atualização imediata")
         await self.coordinator.async_request_refresh()
