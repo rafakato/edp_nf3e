@@ -191,6 +191,15 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    # -----------------------------------------------------
+    # Fluxo de opções — precisa ser um método da classe:
+    # o core do HA só chama async_get_options_flow quando
+    # ele está sobrescrito em ConfigFlow (não no módulo).
+    # -----------------------------------------------------
+    @staticmethod
+    async def async_get_options_flow(config_entry):
+        return EdpNf3eOptionsFlow(config_entry)
+
 
 # ---------------------------------------------------------
 # FLUXO DE OPÇÕES
@@ -242,7 +251,3 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
         )
 
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
-
-
-async def async_get_options_flow(config_entry):
-    return EdpNf3eOptionsFlow(config_entry)
