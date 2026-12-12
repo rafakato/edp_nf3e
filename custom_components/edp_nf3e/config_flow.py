@@ -197,9 +197,13 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     # Fluxo de opções — precisa ser um método da classe:
     # o core do HA só chama async_get_options_flow quando
     # ele está sobrescrito em ConfigFlow (não no módulo).
+    # Tem que ser SÍNCRONO: o OptionsFlowManager chama
+    # handler.async_get_options_flow(entry) sem await — se for
+    # `async def`, devolve uma coroutine em vez do fluxo e a
+    # UI responde 500 "Config flow could not be loaded".
     # -----------------------------------------------------
     @staticmethod
-    async def async_get_options_flow(config_entry):
+    def async_get_options_flow(config_entry):
         return EdpNf3eOptionsFlow(config_entry)
 
 
