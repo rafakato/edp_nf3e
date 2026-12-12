@@ -4,7 +4,7 @@ import defusedxml.ElementTree as ET
 from datetime import timedelta
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import DOMAIN
+from .const import DEFAULT_FOLDER, DOMAIN
 from .util import connect_imap, search_recent_emails, extract_xml_from_email
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,8 +25,10 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
         self.imap_server = entry.data["imap_server"]
         self.email = entry.data["email"]
         self.password = entry.data["password"]
-        self.folder = entry.data["folder"]
-        self.remetente = entry.data["remetente"]
+        # Filtros opcionais: pasta vazia → INBOX; remetente vazio → sem
+        # filtro de FROM (combinações livres com assunto).
+        self.folder = entry.data.get("folder") or DEFAULT_FOLDER
+        self.remetente = entry.data.get("remetente") or None
         self.assunto = entry.data.get("assunto") or None
         self.ucs = entry.data["ucs"]
 

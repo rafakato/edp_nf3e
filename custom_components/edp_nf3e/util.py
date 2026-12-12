@@ -3,6 +3,8 @@ import imaplib
 import logging
 from email.header import decode_header
 
+from .const import DEFAULT_FOLDER
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -12,26 +14,42 @@ _LOGGER = logging.getLogger(__name__)
 def connect_imap(server, username, password, folder):
     mail = imaplib.IMAP4_SSL(server)
     mail.login(username, password)
-    mail.select(folder)
+    # Pasta vazia/None → INBOX (padrão). Rótulos/etiquetas do Gmail também
+    # são pastas IMAP e funcionam aqui.
+    mail.select(folder or DEFAULT_FOLDER)
     return mail
 
 
 # ---------------------------------------------------------
 # Busca e-mails recentes do remetente
 # ---------------------------------------------------------
+def _imap_quote(value):
+    """Escapa um valor para uso dentro de aspas na query IMAP SEARCH."""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def search_recent_emails(mail, remetente, days, subject=None):
     try:
         # Exemplo: SINCE "04-Apr-2025"
         from datetime import datetime, timedelta
 
         since_date = (datetime.now() - timedelta(days=days)).strftime("%d-%b-%Y")
-        query = f'(SINCE "{since_date}" FROM "{remetente}")'
+
+        # Filtros opcionais e combináveis (AND): a pasta já foi selecionada
+        # no connect_imap; remetente e assunto entram na query só quando
+        # preenchidos. Sem nenhum dos dois, a busca cobre toda a pasta no
+        # período — útil quando um rótulo/etiqueta já isola as faturas.
+        parts = [f'SINCE "{since_date}"']
+
+        if remetente and remetente.strip():
+            parts.append(f'FROM "{_imap_quote(remetente.strip())}"')
 
         # Filtro opcional por assunto: essencial quando os e-mails chegam
         # via um serviço de encaminhamento que também envia outros mails.
-        if subject:
-            safe_subject = subject.replace("\\", "\\\\").replace('"', '\\"')
-            query += f' SUBJECT "{safe_subject}"'
+        if subject and subject.strip():
+            parts.append(f'SUBJECT "{_imap_quote(subject.strip())}"')
+
+        query = "(" + " ".join(parts) + ")"
 
         _LOGGER.info("Executando busca IMAP: %s", query)
 

@@ -53,9 +53,11 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self.imap_server = user_input[CONF_IMAP_SERVER]
             self.email = user_input[CONF_EMAIL]
             self.password = user_input[CONF_PASSWORD]
-            self.folder = user_input[CONF_FOLDER]
-            self.remetente = user_input[CONF_REMETENTE]
-            self.assunto = user_input.get(CONF_ASSUNTO) or None
+            # Filtros opcionais: pasta vazia → INBOX; remetente/assunto
+            # vazios → sem esse filtro (combinações livres).
+            self.folder = (user_input.get(CONF_FOLDER) or "").strip() or DEFAULT_FOLDER
+            self.remetente = (user_input.get(CONF_REMETENTE) or "").strip()
+            self.assunto = (user_input.get(CONF_ASSUNTO) or "").strip() or None
 
             ok = await self._async_detect_ucs()
 
@@ -228,12 +230,16 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
             if not ucs:
                 errors["base"] = "no_uc_selected"
             else:
+                folder = (user_input.get(CONF_FOLDER) or "").strip() or DEFAULT_FOLDER
+                remetente = (user_input.get(CONF_REMETENTE) or "").strip()
+                assunto = (user_input.get(CONF_ASSUNTO) or "").strip() or ""
+
                 return self.async_create_entry(
                     title="",
                     data={
-                        CONF_FOLDER: user_input.get(CONF_FOLDER),
-                        CONF_REMETENTE: user_input.get(CONF_REMETENTE),
-                        CONF_ASSUNTO: user_input.get(CONF_ASSUNTO) or "",
+                        CONF_FOLDER: folder,
+                        CONF_REMETENTE: remetente,
+                        CONF_ASSUNTO: assunto,
                         CONF_UCS: ucs,
                     },
                 )
