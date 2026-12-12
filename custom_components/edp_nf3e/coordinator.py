@@ -88,7 +88,24 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                 if id_acesso is None or id_acesso.text.strip() != uc:
                     continue
 
-                return self._parse_nf3e(root, ns)
+                dados = self._parse_nf3e(root, ns)
+                if dados is None:
+                    continue
+
+                # Validação de sanidade do valor total da fatura: descarta
+                # XMLs corrompidos ou inesperados em vez de publicar valores
+                # absurdos nos sensores.
+                valor_total = dados.get("valor_total")
+                if valor_total is not None and not (0 < valor_total < 100_000):
+                    _LOGGER.warning(
+                        "Valor total fora do intervalo esperado (%s) para a UC %s; ignorando o e-mail %s.",
+                        valor_total,
+                        uc,
+                        email_id,
+                    )
+                    continue
+
+                return dados
 
             except Exception as e:
                 _LOGGER.error("Erro ao processar XML: %s", e)
