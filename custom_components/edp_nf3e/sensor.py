@@ -12,7 +12,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     entities = []
 
-    for uc in entry.data["ucs"]:
+    # Visão mesclada: options (editados pelo formulário de opções)
+    # sobrescrevem data. UCs podem mudar via opções — o update listener em
+    # __init__.py recarrega a entry quando isso acontece.
+    ucs = {**entry.data, **entry.options}.get("ucs") or entry.data["ucs"]
+
+    for uc in ucs:
         for key, (name, unit) in SENSOR_TYPES.items():
             entities.append(EdpNf3eSensor(coordinator, uc, key, name, unit))
 

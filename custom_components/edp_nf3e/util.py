@@ -1,6 +1,7 @@
 import email
 import imaplib
 import logging
+import re
 from email.header import decode_header
 
 from .const import DEFAULT_FOLDER
@@ -18,6 +19,38 @@ def connect_imap(server, username, password, folder):
     # são pastas IMAP e funcionam aqui.
     mail.select(folder or DEFAULT_FOLDER)
     return mail
+
+
+# ---------------------------------------------------------
+# Lista as pastas do servidor IMAP (para o fluxo de configuração)
+# ---------------------------------------------------------
+def list_imap_folders(mail):
+    """Retorna a lista ordenada de pastas IMAP visíveis ao usuário."""
+    try:
+        result, data = mail.list()
+        if result != "OK" or not data:
+            _LOGGER.warning("Resposta inesperada do LIST: %s", result)
+            return []
+
+        folders = []
+        for line in data:
+            # Cada linha: (flags) "delimiter" "nome" — o nome é a última
+            # string entre aspas e pode vir em bytes.
+            if isinstance(line, bytes):
+                line = line.decode("utf-8", errors="replace")
+            match = re.search(r'"((?:[^"\\]|\\.)*)"\s*$', str(line))
+            if not match:
+                continue
+            name = match.group(1).replace('\\"', '"').replace("\\\\", "\\")
+            folders.append(name.strip())
+
+        folders = sorted(set(folders))
+        _LOGGER.info("Pastas IMAP encontradas: %d (%s)", len(folders), ", ".join(folders[:10]))
+        return folders
+
+    except Exception as e:
+        _LOGGER.error("Erro ao listar pastas IMAP: %s", e)
+        return []
 
 
 # ---------------------------------------------------------
@@ -60,6 +93,7 @@ def search_recent_emails(mail, remetente, days, subject=None):
             return []
 
         ids = data[0].split()
+        _LOGGER.info("E-mails encontrados: %d", len(ids))
         return [int(x) for x in ids]
 
     except Exception as e:

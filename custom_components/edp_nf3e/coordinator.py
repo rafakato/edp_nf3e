@@ -1,7 +1,8 @@
 import logging
+import time
 import defusedxml.ElementTree as ET
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DEFAULT_FOLDER, DOMAIN
@@ -22,21 +23,52 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
         )
 
         self.entry = entry
+        # Visão mesclada: options (editados pelo formulário de opções)
+        # sobrescrevem data (gravado no setup). Credenciais só existem em
+        # data — o formulário de opções não as edita.
+        merged = {**entry.data, **entry.options}
+
         self.imap_server = entry.data["imap_server"]
         self.email = entry.data["email"]
         self.password = entry.data["password"]
         # Filtros opcionais: pasta vazia → INBOX; remetente vazio → sem
         # filtro de FROM (combinações livres com assunto).
-        self.folder = entry.data.get("folder") or DEFAULT_FOLDER
-        self.remetente = entry.data.get("remetente") or None
-        self.assunto = entry.data.get("assunto") or None
-        self.ucs = entry.data["ucs"]
+        self.folder = merged.get("folder") or DEFAULT_FOLDER
+        self.remetente = merged.get("remetente") or None
+        self.assunto = merged.get("assunto") or None
+        self.ucs = merged["ucs"]
+
+        # Registro do último scan — exposto como atributos do botão de scan.
+        self.last_scan = {
+            "started_at": None,
+            "emails_found": 0,
+            "ucs": {},
+            "error": None,
+            "duration_s": None,
+        }
 
     # ---------------------------------------------------------
     # Atualização principal
     # ---------------------------------------------------------
     async def _async_update_data(self):
         data = {}
+        started_at = datetime.now()
+        t0 = time.monotonic()
+
+        self.last_scan = {
+            "started_at": started_at.isoformat(),
+            "emails_found": 0,
+            "ucs": {},
+            "error": None,
+            "duration_s": None,
+        }
+
+        _LOGGER.info(
+            "Iniciando sincronização — pasta: %s | remetente: %s | assunto: %s",
+            self.folder,
+            self.remetente or "(sem filtro)",
+            self.assunto or "(sem filtro)",
+        )
 
         try:
             mail = await self.hass.async_add_executor_job(
@@ -48,6 +80,8 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
             )
         except Exception as e:
             _LOGGER.error("Erro ao conectar IMAP: %s", e)
+            self.last_scan["error"] = str(e)
+            self.last_scan["duration_s"] = round(time.monotonic() - t0, 2)
             return {uc: None for uc in self.ucs}
 
         try:
@@ -58,17 +92,41 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                 40,
                 self.assunto,
             )
+            self.last_scan["emails_found"] = len(email_ids)
 
             for uc in self.ucs:
                 data[uc] = await self._async_process_uc(mail, email_ids, uc)
 
+                if data[uc]:
+                    self.last_scan["ucs"][uc] = "ok"
+                    _LOGGER.info("UC %s: fatura atualizada", uc)
+                else:
+                    self.last_scan["ucs"][uc] = "sem_fatura"
+                    _LOGGER.info("UC %s: nenhuma fatura nova no período", uc)
+
             return data
+
+        except Exception as e:
+            _LOGGER.error("Erro durante a sincronização IMAP: %s", e)
+            self.last_scan["error"] = str(e)
+            return {uc: None for uc in self.ucs}
 
         finally:
             try:
                 mail.logout()
             except:
                 pass
+
+            duration_s = round(time.monotonic() - t0, 2)
+            self.last_scan["duration_s"] = duration_s
+            _LOGGER.info(
+                "Sincronização concluída em %.2fs — e-mails encontrados: %d | UCs ok: %d/%d%s",
+                duration_s,
+                self.last_scan["emails_found"],
+                sum(1 for v in self.last_scan["ucs"].values() if v == "ok"),
+                len(self.ucs),
+                f" | erro: {self.last_scan['error']}" if self.last_scan["error"] else "",
+            )
 
     # ---------------------------------------------------------
     # Processa uma UC específica
