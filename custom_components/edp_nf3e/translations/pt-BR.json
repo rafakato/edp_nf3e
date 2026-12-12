@@ -10,7 +10,8 @@
           "email": "E-mail",
           "password": "Senha",
           "folder": "Pasta IMAP",
-          "remetente": "Remetente (EDP)"
+          "remetente": "Remetente (EDP)",
+          "assunto": "Assunto (filtro opcional)"
         }
       },
       "select_ucs": {
@@ -36,6 +37,7 @@
         "data": {
           "folder": "Pasta IMAP",
           "remetente": "Remetente (EDP)",
+          "assunto": "Assunto (filtro opcional)",
           "ucs": "Unidades Consumidoras",
           "extra_uc": "Adicionar UC manualmente"
         }

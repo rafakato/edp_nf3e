@@ -13,6 +13,7 @@ from .const import (
     CONF_PASSWORD,
     CONF_FOLDER,
     CONF_REMETENTE,
+    CONF_ASSUNTO,
     CONF_UCS,
     CONF_EXTRA_UC,
     DEFAULT_FOLDER,
@@ -39,6 +40,7 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self.password = None
         self.folder = None
         self.remetente = None
+        self.assunto = None
         self.detected_ucs = []
 
     # ---------------------------------------------------------
@@ -53,6 +55,7 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self.password = user_input[CONF_PASSWORD]
             self.folder = user_input[CONF_FOLDER]
             self.remetente = user_input[CONF_REMETENTE]
+            self.assunto = user_input.get(CONF_ASSUNTO) or None
 
             ok = await self._async_detect_ucs()
 
@@ -68,6 +71,7 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PASSWORD): str,
                 vol.Optional(CONF_FOLDER, default=DEFAULT_FOLDER): str,
                 vol.Optional(CONF_REMETENTE, default=DEFAULT_REMETENTE): str,
+                vol.Optional(CONF_ASSUNTO, default=""): str,
             }
         )
 
@@ -97,6 +101,7 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 mail,
                 self.remetente,
                 DEFAULT_DAYS,
+                self.assunto,
             )
 
             ucs = set()
@@ -168,6 +173,7 @@ class EdpNf3eConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_PASSWORD: self.password,
                         CONF_FOLDER: self.folder,
                         CONF_REMETENTE: self.remetente,
+                        CONF_ASSUNTO: self.assunto or "",
                         CONF_UCS: selected,
                     },
                 )
@@ -218,6 +224,7 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
                     data={
                         CONF_FOLDER: user_input.get(CONF_FOLDER),
                         CONF_REMETENTE: user_input.get(CONF_REMETENTE),
+                        CONF_ASSUNTO: user_input.get(CONF_ASSUNTO) or "",
                         CONF_UCS: ucs,
                     },
                 )
@@ -226,6 +233,7 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
             {
                 vol.Optional(CONF_FOLDER, default=self.entry.data.get(CONF_FOLDER)): str,
                 vol.Optional(CONF_REMETENTE, default=self.entry.data.get(CONF_REMETENTE)): str,
+                vol.Optional(CONF_ASSUNTO, default=self.entry.data.get(CONF_ASSUNTO, "")): str,
                 vol.Optional(CONF_UCS, default=self.entry.data.get(CONF_UCS)): cv.multi_select(
                     self.entry.data.get(CONF_UCS)
                 ),

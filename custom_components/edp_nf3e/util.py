@@ -19,13 +19,19 @@ def connect_imap(server, username, password, folder):
 # ---------------------------------------------------------
 # Busca e-mails recentes do remetente
 # ---------------------------------------------------------
-def search_recent_emails(mail, remetente, days):
+def search_recent_emails(mail, remetente, days, subject=None):
     try:
         # Exemplo: SINCE "04-Apr-2025"
         from datetime import datetime, timedelta
 
         since_date = (datetime.now() - timedelta(days=days)).strftime("%d-%b-%Y")
         query = f'(SINCE "{since_date}" FROM "{remetente}")'
+
+        # Filtro opcional por assunto: essencial quando os e-mails chegam
+        # via um serviço de encaminhamento que também envia outros mails.
+        if subject:
+            safe_subject = subject.replace("\\", "\\\\").replace('"', '\\"')
+            query += f' SUBJECT "{safe_subject}"'
 
         _LOGGER.info("Executando busca IMAP: %s", query)
 

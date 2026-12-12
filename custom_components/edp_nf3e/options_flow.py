@@ -7,6 +7,7 @@ from homeassistant.data_entry_flow import FlowResult
 from .const import (
     CONF_FOLDER,
     CONF_REMETENTE,
+    CONF_ASSUNTO,
     CONF_UCS,
     CONF_EXTRA_UC,
 )
@@ -42,6 +43,7 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
                     data={
                         CONF_FOLDER: user_input.get(CONF_FOLDER),
                         CONF_REMETENTE: user_input.get(CONF_REMETENTE),
+                        CONF_ASSUNTO: user_input.get(CONF_ASSUNTO) or "",
                         CONF_UCS: ucs,
                     },
                 )
@@ -50,6 +52,7 @@ class EdpNf3eOptionsFlow(config_entries.OptionsFlow):
             {
                 vol.Optional(CONF_FOLDER, default=self.entry.data.get(CONF_FOLDER)): str,
                 vol.Optional(CONF_REMETENTE, default=self.entry.data.get(CONF_REMETENTE)): str,
+                vol.Optional(CONF_ASSUNTO, default=self.entry.data.get(CONF_ASSUNTO, "")): str,
                 vol.Optional(CONF_UCS, default=self.entry.data.get(CONF_UCS)): cv.multi_select(
                     self.entry.data.get(CONF_UCS)
                 ),

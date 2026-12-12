@@ -27,6 +27,7 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
         self.password = entry.data["password"]
         self.folder = entry.data["folder"]
         self.remetente = entry.data["remetente"]
+        self.assunto = entry.data.get("assunto") or None
         self.ucs = entry.data["ucs"]
 
     # ---------------------------------------------------------
@@ -53,6 +54,7 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                 mail,
                 self.remetente,
                 40,
+                self.assunto,
             )
 
             for uc in self.ucs:

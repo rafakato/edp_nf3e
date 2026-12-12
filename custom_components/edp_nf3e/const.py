@@ -5,6 +5,7 @@ CONF_EMAIL = "email"
 CONF_PASSWORD = "password"
 CONF_FOLDER = "folder"
 CONF_REMETENTE = "remetente"
+CONF_ASSUNTO = "assunto"
 CONF_UCS = "ucs"
 CONF_EXTRA_UC = "extra_uc"
 
