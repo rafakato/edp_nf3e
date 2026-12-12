@@ -1,7 +1,7 @@
 {
   "domain": "edp_nf3e",
   "name": "EDP NF3e",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "documentation": "https://github.com/rafakato/edp_nf3e",
   "requirements": ["defusedxml>=0.7.1"],
   "dependencies": [],
@@ -10,7 +10,5 @@
   "integration_type": "service",
   "loggers": ["custom_components.edp_nf3e"],
   "config_flow": true,
-  "icon": "icons/icon.png",
-  "logo": "icons/logo.png",
   "platforms": ["sensor"]
 }
