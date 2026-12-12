@@ -1,7 +1,7 @@
 import logging
 import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
 
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResult

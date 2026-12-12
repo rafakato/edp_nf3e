@@ -1,9 +1,9 @@
 {
   "domain": "edp_nf3e",
   "name": "EDP NF3e",
-  "version": "2.0.0",
-  "documentation": "https://github.com/dominioz/edp_nf3e",
-  "requirements": [],
+  "version": "2.1.0",
+  "documentation": "https://github.com/rafakato/edp_nf3e",
+  "requirements": ["defusedxml>=0.7.1"],
   "dependencies": [],
   "codeowners": ["@dominioz"],
   "iot_class": "cloud_polling",

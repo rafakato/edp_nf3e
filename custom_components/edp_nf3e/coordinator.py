@@ -1,5 +1,5 @@
 import logging
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
 
 from datetime import timedelta
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
