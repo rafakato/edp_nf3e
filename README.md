@@ -7,7 +7,7 @@ Integração personalizada para o Home Assistant que lê automaticamente as **No
 - Um **sensor “Resumo”** com todos os dados estruturados
 - Atualização automática via IMAP
 - Suporte a múltiplas Unidades Consumidoras
-- Descoberta automática de Unidades Consumidoras nos últimos 90 dias
+- Descoberta automática de Unidades Consumidoras nos últimos 12 meses (365 dias)
 
 Tudo isso sem precisar baixar XML manualmente.
 
@@ -16,7 +16,7 @@ Tudo isso sem precisar baixar XML manualmente.
 # 🚀 Recursos
 
 ### ✔️ Leitura automática dos e‑mails da EDP  
-A integração conecta ao seu servidor IMAP e lê apenas os últimos **90 dias**.
+A integração conecta ao seu servidor IMAP e lê os últimos **12 meses (365 dias)**.
 
 ### ✔️ Descoberta automática de Unidades Consumidoras  
 Ela identifica todas as Unidades Consumidoras presentes nos XMLs recebidos.
@@ -87,7 +87,7 @@ Sem YAML.
 A integração então:
 
 - Conecta ao IMAP  
-- Lê os últimos 90 dias  
+- Lê os últimos 12 meses (365 dias)  
 - Extrai todos os XMLs  
 - Detecta todas as Unidades Consumidoras  
 - Mostra uma lista para você selecionar  
@@ -157,7 +157,7 @@ Atributos incluem:
 # 🧠 Como funciona internamente
 
 - Conexão IMAP via SSL  
-- Busca por remetente + assunto (opcional) + últimos 90 dias  
+- Busca por remetente + assunto (opcional) + últimos 12 meses (365 dias)  
 - Parsing com `defusedxml` (proteção contra XXE)  
 - Validação do valor total antes de aceitar a fatura  
 - Extração de anexos XML  
@@ -176,7 +176,7 @@ Atributos incluem:
 
 ### ❗ “Nenhuma Unidade Consumidora encontrada”
 - Verifique se os e‑mails da EDP estão na pasta correta  
-- Verifique se há XMLs nos últimos 90 dias  
+- Verifique se há XMLs nos últimos 12 meses (365 dias)  
 - Verifique o remetente configurado
 
 ### ❗ Sensores vazios

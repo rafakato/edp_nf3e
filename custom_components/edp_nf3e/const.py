@@ -11,7 +11,9 @@ CONF_EXTRA_UC = "extra_uc"
 
 DEFAULT_FOLDER = "INBOX"
 DEFAULT_REMETENTE = "edpcontaporemail@edpbr.com.br"
-DEFAULT_DAYS = 90
+# Janela de busca no setup inicial: 12 meses, para achar faturas
+# mesmo quando o usuário ainda não recebeu e-mails recentes.
+DEFAULT_DAYS = 365
 
 # Sensores
 SENSOR_TYPES = {
