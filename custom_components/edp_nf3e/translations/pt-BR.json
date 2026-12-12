@@ -4,19 +4,25 @@
     "step": {
       "user": {
         "title": "Configuração IMAP",
-        "description": "Informe os dados de acesso ao servidor de e-mail onde chegam as NF3e.",
+        "description": "Informe os dados de acesso ao servidor de e-mail onde chegam as NF3e. A conexão é validada antes de continuar.",
         "data": {
           "imap_server": "Servidor IMAP",
           "email": "E-mail",
-          "password": "Senha",
-          "folder": "Pasta IMAP",
+          "password": "Senha"
+        }
+      },
+      "filters": {
+        "title": "Filtros de e-mail",
+        "description": "Escolha a pasta onde as NF3e chegam e, opcionalmente, filtre por remetente e assunto.",
+        "data": {
+          "folder_select": "Pasta IMAP",
           "remetente": "Remetente (EDP)",
           "assunto": "Assunto (filtro opcional)"
         }
       },
       "select_ucs": {
         "title": "Selecione as Unidades Consumidoras",
-        "description": "As UCs foram detectadas automaticamente. Você pode adicionar outras manualmente.",
+        "description": "As UCs foram detectadas automaticamente; cada opção mostra quantas faturas foram encontradas nos últimos 12 meses. Você pode adicionar outras manualmente.",
         "data": {
           "ucs": "Unidades Consumidoras",
           "extra_uc": "Adicionar UC manualmente"
@@ -35,7 +41,7 @@
         "title": "Opções da Integração",
         "description": "Ajuste as configurações da integração.",
         "data": {
-          "folder": "Pasta IMAP",
+          "folder_select": "Pasta IMAP",
           "remetente": "Remetente (EDP)",
           "assunto": "Assunto (filtro opcional)",
           "ucs": "Unidades Consumidoras",

@@ -9,7 +9,7 @@ import defusedxml.ElementTree as ET
 from datetime import datetime, timedelta
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import DEFAULT_FOLDER, DOMAIN
+from .const import DEFAULT_DAYS, DEFAULT_FOLDER, DOMAIN
 from .util import connect_imap, search_recent_emails, extract_email_payloads
 
 _LOGGER = logging.getLogger(__name__)
@@ -107,24 +107,33 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
             return {uc: None for uc in self.ucs}
 
         try:
+            # Janela de sincronização igual à da detecção (DEFAULT_DAYS): o
+            # objetivo é arquivar TODAS as faturas dos últimos 12 meses, não
+            # só a mais recente por UC. Faturas já vistas são deduplicadas em
+            # disco (nome = data de leitura), então varrer tudo é barato.
             email_ids = await self.hass.async_add_executor_job(
                 search_recent_emails,
                 mail,
                 self.remetente,
-                40,
+                DEFAULT_DAYS,
                 self.assunto,
             )
             self.last_scan["emails_found"] = len(email_ids)
 
             for uc in self.ucs:
-                data[uc] = await self._async_process_uc(mail, email_ids, uc)
+                dados, novas = await self._async_process_uc(mail, email_ids, uc)
+                data[uc] = dados
 
-                if data[uc]:
+                if dados:
                     self.last_scan["ucs"][uc] = "ok"
-                    _LOGGER.info("UC %s: fatura atualizada", uc)
+                    _LOGGER.info(
+                        "UC %s: fatura mais recente atualizada; %d nova(s) arquivada(s)",
+                        uc,
+                        novas,
+                    )
                 else:
                     self.last_scan["ucs"][uc] = "sem_fatura"
-                    _LOGGER.info("UC %s: nenhuma fatura nova no período", uc)
+                    _LOGGER.info("UC %s: nenhuma fatura no período", uc)
 
             return data
 
@@ -154,6 +163,16 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
     # Processa uma UC específica
     # ---------------------------------------------------------
     async def _async_process_uc(self, mail, email_ids, uc):
+        """Processa todos os e-mails de uma UC.
+
+        Varre a lista inteira (mais recentes primeiro), arquiva cada fatura
+        nova em disco e acumula o índice cumulativo. Retorna (dados da fatura
+        MAIS RECENTE, nº de faturas novas arquivadas nesta varredura) — os
+        sensores de corrente usam a mais recente; os acumulados vêm do índice.
+        """
+        latest = None
+        archived_count = 0
+
         for email_id in reversed(email_ids):
             xml_text, pdf_bytes_list = await self.hass.async_add_executor_job(
                 extract_email_payloads, mail, email_id
@@ -202,6 +221,7 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                         uc, {"count": 0, "consumo_kwh": 0.0, "injetada_kwh": 0.0}
                     )
                     index["count"] += 1
+                    archived_count += 1
                     index["consumo_kwh"] = round(
                         index["consumo_kwh"] + (dados.get("energia_consumida") or 0), 2
                     )
@@ -218,12 +238,16 @@ class EdpNf3eCoordinator(DataUpdateCoordinator):
                         index["count"],
                     )
 
-                return dados
+                # A varredura é da mais nova para a mais antiga; o primeiro
+                # parse válido é a fatura corrente. As demais seguem para o
+                # arquivo/índice sem substituir "latest".
+                if latest is None:
+                    latest = dados
 
             except Exception as e:
                 _LOGGER.error("Erro ao processar XML: %s", e)
 
-        return None
+        return latest, archived_count
 
     # ---------------------------------------------------------
     # Arquivo local das faturas (edp_nf3e/<uc>/)
